@@ -1,0 +1,200 @@
+# ===============================================
+# TERRAFORM VARIABLES - EJEMPLO DE CONFIGURACIÓN
+# ===============================================
+# Copie este archivo a terraform.tfvars y personalice los valores
+
+# ===============================================
+# CONFIGURACIÓN ORGANIZACIONAL
+# ===============================================
+
+# Nombre de su organización (usado para nomenclatura y governance)
+organization_name = "MI-EMPRESA"
+
+# Ambiente de despliegue
+environment = "dev"  # Opciones: dev, test, uat, staging, prod
+
+# Región primaria de Azure
+primary_region = "East US 2"
+
+# ===============================================
+# CONFIGURACIÓN DE NOMENCLATURA (CAF)
+# ===============================================
+
+# Prefijo para todos los recursos (Cloud Adoption Framework)
+naming_prefix = "miempresa"
+
+# ===============================================
+# CONFIGURACIÓN DE FINOPS
+# ===============================================
+
+# Centro de costo para tracking financiero
+cost_center = "IT-CLOUD"
+
+# Unidad de negocio responsable
+business_unit = "IT"
+
+# Nombre del proyecto
+project_name = "Azure-Governance"
+
+# Propietario de los recursos
+resource_owner = "cloud-team"
+
+# Configuración de alertas de presupuesto
+budget_alerts = {
+  enabled        = true
+  amount         = 5000    # Ajustar según su presupuesto
+  currency       = "USD"   # O su moneda local
+  time_grain     = "Monthly"
+  contact_emails = ["finops@miempresa.com", "admin@miempresa.com"]
+}
+
+# ===============================================
+# CONFIGURACIÓN DE POLÍTICAS
+# ===============================================
+
+# Habilitar políticas de seguridad
+enable_security_policies = true
+
+# Habilitar políticas de gestión de costos
+enable_cost_policies = true
+
+# Habilitar políticas de cumplimiento
+enable_compliance_policies = true
+
+# Modo de enforcement de políticas
+# "DoNotEnforce" = Solo auditoría
+# "Default" = Enforcement completo
+policy_enforcement_mode = "DoNotEnforce"  # Cambiar a "Default" en producción
+
+# ===============================================
+# CONFIGURACIÓN DE SEGURIDAD
+# ===============================================
+
+# Habilitar Microsoft Defender for Cloud
+enable_defender_for_cloud = true
+
+# Habilitar Microsoft Sentinel (costo adicional)
+enable_sentinel = false  # Cambiar a true para ambientes críticos
+
+# Habilitar políticas específicas de Key Vault
+enable_key_vault_policies = true
+
+# Framework de cumplimiento
+# Opciones: "WAF", "CIS", "NIST", "ISO27001", "SOC2", "PCI-DSS", "HIPAA", "GDPR"
+compliance_framework = "WAF"
+
+# ===============================================
+# CONFIGURACIÓN DE MONITOREO
+# ===============================================
+
+# Habilitar Azure Monitor
+enable_monitoring = true
+
+# Habilitar logging centralizado
+enable_logging = true
+
+# Días de retención de logs (impacta costos)
+log_retention_days = 30
+
+# ===============================================
+# CONFIGURACIÓN AVANZADA
+# ===============================================
+
+# Modo de desarrollo (más permisivo)
+dev_mode = true  # Cambiar a false en producción
+
+# Omitir remediation automática
+skip_policy_remediation = true  # Cambiar a false en producción
+
+# Habilitar creación de Management Groups
+enable_management_groups = true
+
+# Habilitar políticas de red
+enable_network_policies = false  # Activar según necesidades
+
+# ===============================================
+# TAGS OBLIGATORIOS
+# ===============================================
+
+# Tags que serán obligatorios en todos los recursos
+required_tags = [
+  "Environment",
+  "CostCenter", 
+  "BusinessUnit",
+  "Owner",
+  "Project"
+]
+
+# Habilitar herencia de tags desde Management Groups
+tag_inheritance = true
+
+# ===============================================
+# CONFIGURACIÓN DE REGIONES
+# ===============================================
+
+# Regiones permitidas para despliegue (control de costos)
+allowed_regions = [
+  "East US 2",
+  "West US 2",
+  "Central US"
+]
+
+# ===============================================
+# POLÍTICAS PERSONALIZADAS (OPCIONAL)
+# ===============================================
+
+# Definiciones de políticas adicionales específicas para su organización
+# custom_policy_definitions = {
+#   custom_naming_policy = {
+#     display_name = "Mi Política de Nomenclatura"
+#     description  = "Política específica de mi organización"
+#     policy_type  = "Custom"
+#     mode         = "All"
+#     policy_rule  = "{...}"  # JSON de la política
+#     parameters   = "{...}"  # Parámetros de la política
+#   }
+# }
+
+# ===============================================
+# EXENCIONES DE POLÍTICAS (OPCIONAL)
+# ===============================================
+
+# Exenciones específicas para recursos que requieren configuración especial
+# exemption_scopes = {
+#   legacy_system_exemption = {
+#     scope                = "/subscriptions/xxx/resourceGroups/legacy"
+#     policy_assignment_id = "assignment-id"
+#     exemption_category   = "Waiver"
+#     expires_on          = "2025-12-31T23:59:59Z"
+#   }
+# }
+
+# ===============================================
+# NOTAS DE CONFIGURACIÓN
+# ===============================================
+
+# 🔧 PERSONALIZACIÓN:
+# 1. Cambie "MI-EMPRESA" y "miempresa" por el nombre de su organización
+# 2. Ajuste las direcciones de email a las de su equipo
+# 3. Configure el presupuesto según sus necesidades
+# 4. Seleccione las regiones apropiadas para su caso de uso
+# 5. Ajuste el compliance framework según sus requerimientos
+
+# 🚀 AMBIENTES:
+# - Para DEV: Use policy_enforcement_mode = "DoNotEnforce" y dev_mode = true
+# - Para PROD: Use policy_enforcement_mode = "Default" y dev_mode = false
+
+# 💰 FINOPS:
+# - El budget_alerts.amount debe reflejar su presupuesto real mensual
+# - Los tags obligatorios ayudan con el cost allocation
+# - Las regiones permitidas controlan dónde se pueden crear recursos
+
+# 🔒 SEGURIDAD:
+# - enable_sentinel = true para ambientes críticos (costo adicional)
+# - compliance_framework debe coincidir con sus requerimientos regulatorios
+# - enable_defender_for_cloud = true es altamente recomendado
+
+# 📋 POLÍTICAS:
+# - Comience con policy_enforcement_mode = "DoNotEnforce" para testing
+# - Gradualmente cambie a "Default" después de validar las políticas
+# - Use custom_policy_definitions para requerimientos específicos

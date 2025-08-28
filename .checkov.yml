@@ -1,0 +1,82 @@
+# Checkov Configuration for Azure Banking Governance
+# This file configures Checkov for banking-specific security and compliance checks
+
+# Banking-specific frameworks to check
+framework:
+  - terraform
+  - secrets
+
+# Enable specific checks for banking compliance
+check:
+  # PCI-DSS related checks
+  - CKV_AZURE_1    # Ensure storage account is encrypted
+  - CKV_AZURE_3    # Ensure storage account has https traffic only enabled
+  - CKV_AZURE_33   # Ensure storage account uses latest TLS encryption
+  - CKV_AZURE_35   # Ensure default network access rule for storage accounts is deny
+  - CKV_AZURE_44   # Ensure storage account has soft delete enabled
+  
+  # Key Vault security for banking
+  - CKV_AZURE_109  # Ensure Key Vault has purge protection enabled
+  - CKV_AZURE_110  # Ensure Key Vault has soft delete enabled
+  - CKV_AZURE_112  # Ensure Key Vault uses separate role assignment for access
+  
+  # Network security for banking
+  - CKV_AZURE_9    # Ensure Network Security Groups allow remote access only from specific IPs
+  - CKV_AZURE_10   # Ensure Network Security Groups deny all inbound traffic
+  - CKV_AZURE_12   # Ensure Network Security Groups restrict access to SQL DB
+  
+  # Monitoring and compliance
+  - CKV_AZURE_37   # Ensure Azure Monitor log profile captures all activities
+  - CKV_AZURE_38   # Ensure Azure Monitor log profile captures all regions
+  - CKV_AZURE_71   # Ensure Azure Activity Log retention is set to 365 days or greater
+  
+  # Banking-specific governance
+  - CKV_AZURE_14   # Ensure web applications have SSL certificates
+  - CKV_AZURE_17   # Ensure web apps are only accessible via HTTPS
+  - CKV_AZURE_18   # Ensure web apps have authentication enabled
+
+# Skip checks that are not applicable for Management Groups governance
+skip_check:
+  - CKV_AZURE_52   # Skip if not using specific VM configurations
+  - CKV_AZURE_53   # Skip if not using specific VM configurations
+  - CKV_AZURE_149  # Skip if not using Azure SQL
+
+# Suppress specific resource types that don't apply to governance setup
+skip_path:
+  - "**/.terraform/**"
+  - "**/terraform.tfstate"
+  - "**/terraform.tfstate.backup"
+
+# Custom external checks directory (if any)
+external_checks_dir: []
+
+# Output format for CI/CD pipeline
+output_format:
+  - cli
+  - json
+  - junit
+
+# Soft fail mode for initial implementation
+soft_fail: false
+
+# Enable secrets scanning for banking compliance
+secrets_scan_file_type:
+  - .tf
+  - .tfvars
+  - .yml
+  - .yaml
+  - .json
+
+# Banking-specific severity levels
+severity:
+  HIGH:
+    - CKV_AZURE_1
+    - CKV_AZURE_3
+    - CKV_AZURE_109
+    - CKV_AZURE_110
+  MEDIUM:
+    - CKV_AZURE_33
+    - CKV_AZURE_35
+    - CKV_AZURE_44
+  LOW:
+    - CKV_AZURE_71

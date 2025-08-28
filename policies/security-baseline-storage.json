@@ -1,0 +1,66 @@
+{
+  "properties": {
+    "displayName": "PRAGMA - Security Baseline for Storage Accounts",
+    "policyType": "Custom",
+    "mode": "Indexed",
+    "description": "Esta política implementa una línea base de seguridad para Storage Accounts siguiendo Well-Architected Framework. Requiere HTTPS, TLS 1.2 mínimo, y deshabilita acceso público.",
+    "metadata": {
+      "category": "PRAGMA Security",
+      "version": "1.0.0",
+      "compliance": "WAF"
+    },
+    "parameters": {
+      "minimumTlsVersion": {
+        "type": "String",
+        "metadata": {
+          "displayName": "Versión Mínima de TLS",
+          "description": "Versión mínima de TLS requerida para Storage Accounts"
+        },
+        "defaultValue": "TLS1_2",
+        "allowedValues": ["TLS1_1", "TLS1_2"]
+      },
+      "effect": {
+        "type": "String",
+        "metadata": {
+          "displayName": "Efecto de la Política",
+          "description": "Tipo de efecto a aplicar cuando se evalúa la política"
+        },
+        "defaultValue": "Deny",
+        "allowedValues": ["Audit", "Deny", "Disabled"]
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          {
+            "field": "type",
+            "equals": "Microsoft.Storage/storageAccounts"
+          },
+          {
+            "anyOf": [
+              {
+                "field": "Microsoft.Storage/storageAccounts/supportsHttpsTrafficOnly",
+                "equals": "false"
+              },
+              {
+                "field": "Microsoft.Storage/storageAccounts/minimumTlsVersion",
+                "notEquals": "[parameters('minimumTlsVersion')]"
+              },
+              {
+                "field": "Microsoft.Storage/storageAccounts/allowBlobPublicAccess",
+                "equals": "true"
+              },
+              {
+                "field": "Microsoft.Storage/storageAccounts/allowSharedKeyAccess",
+                "equals": "true"
+              }
+            ]
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]"
+      }
+    }
+  }
+}

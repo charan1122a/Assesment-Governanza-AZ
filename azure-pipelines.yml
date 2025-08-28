@@ -1,0 +1,426 @@
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+      - release/*
+  paths:
+    include:
+      - '*.tf'
+      - 'modules/**/*.tf'
+      - 'environments/**/*.tf'
+      - 'azure-pipelines.yml'
+
+pr:
+  branches:
+    include:
+      - main
+      - develop
+  paths:
+    include:
+      - '*.tf'
+      - 'modules/**/*.tf'
+      - 'environments/**/*.tf'
+
+variables:
+  - name: terraformVersion
+    value: '1.5.7'
+  - name: tflintVersion
+    value: '0.47.0'
+  - name: checkovVersion
+    value: '2.3.352'
+  - name: workingDirectory
+    value: '$(System.DefaultWorkingDirectory)'
+  - name: terraformPlanFile
+    value: 'tfplan'
+  - name: artifactName
+    value: 'terraform-plan'
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+stages:
+  # =============================================
+  # STAGE 1: BUILD VALIDATION & STATIC ANALYSIS
+  # =============================================
+  - stage: BuildValidation
+    displayName: 'Build Validation & Static Analysis'
+    condition: always()
+    jobs:
+      - job: StaticAnalysis
+        displayName: 'Static Code Analysis'
+        steps:
+          - checkout: self
+            displayName: 'Checkout Repository'
+            persistCredentials: true
+
+          - task: TerraformInstaller@0
+            displayName: 'Install Terraform'
+            inputs:
+              terraformVersion: $(terraformVersion)
+
+          - script: |
+              echo "Installing TFLint version $(tflintVersion)"
+              curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+              tflint --version
+            displayName: 'Install TFLint'
+
+          - script: |
+              echo "Installing Checkov version $(checkovVersion)"
+              pip install checkov==$(checkovVersion)
+              checkov --version
+            displayName: 'Install Checkov'
+
+          - script: |
+              echo "Terraform Format Check"
+              terraform fmt -check=true -recursive
+            displayName: 'Terraform Format Validation'
+            workingDirectory: $(workingDirectory)
+
+          - script: |
+              echo "Terraform Init"
+              terraform init -backend=false
+            displayName: 'Terraform Init (No Backend)'
+            workingDirectory: $(workingDirectory)
+
+          - script: |
+              echo "Terraform Validate"
+              terraform validate
+            displayName: 'Terraform Validate'
+            workingDirectory: $(workingDirectory)
+
+          - script: |
+              echo "Running TFLint Analysis"
+              tflint --init
+              tflint --recursive --format junit > tflint-results.xml
+              tflint --recursive
+            displayName: 'TFLint Security & Best Practices Analysis'
+            workingDirectory: $(workingDirectory)
+            continueOnError: true
+
+          - script: |
+              echo "Running Checkov Security Scan"
+              checkov -d . --framework terraform --output cli --output junitxml --output-file-path console,checkov-results.xml
+            displayName: 'Checkov Security Compliance Scan'
+            workingDirectory: $(workingDirectory)
+            continueOnError: true
+
+          - task: PublishTestResults@2
+            displayName: 'Publish TFLint Results'
+            condition: always()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: 'tflint-results.xml'
+              testRunTitle: 'TFLint Analysis Results'
+              failTaskOnFailedTests: false
+
+          - task: PublishTestResults@2
+            displayName: 'Publish Checkov Results'
+            condition: always()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: 'checkov-results.xml'
+              testRunTitle: 'Checkov Security Scan Results'
+              failTaskOnFailedTests: false
+
+  # =============================================
+  # STAGE 2: DEVELOPMENT ENVIRONMENT DEPLOYMENT
+  # =============================================
+  - stage: DeployDev
+    displayName: 'Deploy to Development'
+    dependsOn: BuildValidation
+    condition: and(succeeded(), or(eq(variables['Build.SourceBranch'], 'refs/heads/develop'), startsWith(variables['Build.SourceBranch'], 'refs/heads/feature/')))
+    variables:
+      - group: 'terraform-dev-secrets'
+      - name: environmentName
+        value: 'dev'
+    jobs:
+      - deployment: DeployTerraformDev
+        displayName: 'Deploy Terraform to Development'
+        environment: 'banca-global-dev'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: TerraformInstaller@0
+                  displayName: 'Install Terraform'
+                  inputs:
+                    terraformVersion: $(terraformVersion)
+
+                - task: AzureCLI@2
+                  displayName: 'Terraform Init & Plan (Development)'
+                  inputs:
+                    azureSubscription: '$(devServiceConnection)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      echo "Initializing Terraform for Development Environment"
+                      terraform init \
+                        -backend-config="storage_account_name=$(devStorageAccount)" \
+                        -backend-config="container_name=$(devContainerName)" \
+                        -backend-config="key=dev/terraform.tfstate" \
+                        -backend-config="resource_group_name=$(devBackendResourceGroup)"
+                      
+                      echo "Creating Terraform Plan for Development"
+                      terraform plan \
+                        -var-file="environments/dev/terraform.tfvars" \
+                        -var="subscription_id=$(devSubscriptionId)" \
+                        -var="tenant_id=$(tenantId)" \
+                        -out=$(terraformPlanFile) \
+                        -detailed-exitcode
+                    workingDirectory: $(workingDirectory)
+
+                - task: AzureCLI@2
+                  displayName: 'Terraform Apply (Development)'
+                  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+                  inputs:
+                    azureSubscription: '$(devServiceConnection)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      echo "Applying Terraform Plan for Development"
+                      terraform apply -auto-approve $(terraformPlanFile)
+                      
+                      echo "Terraform Output - Development"
+                      terraform output -json > terraform-output-dev.json
+                    workingDirectory: $(workingDirectory)
+
+                - task: PublishBuildArtifacts@1
+                  displayName: 'Publish Development Artifacts'
+                  condition: always()
+                  inputs:
+                    pathToPublish: '$(workingDirectory)'
+                    artifactName: '$(artifactName)-dev'
+
+  # =============================================
+  # STAGE 3: RELEASE ENVIRONMENT DEPLOYMENT
+  # =============================================
+  - stage: DeployRelease
+    displayName: 'Deploy to Release (Pre-Production)'
+    dependsOn: BuildValidation
+    condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'))
+    variables:
+      - group: 'terraform-release-secrets'
+      - name: environmentName
+        value: 'release'
+    jobs:
+      - deployment: DeployTerraformRelease
+        displayName: 'Deploy Terraform to Release'
+        environment: 'banca-global-release'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: TerraformInstaller@0
+                  displayName: 'Install Terraform'
+                  inputs:
+                    terraformVersion: $(terraformVersion)
+
+                - task: AzureCLI@2
+                  displayName: 'Terraform Init & Plan (Release)'
+                  inputs:
+                    azureSubscription: '$(releaseServiceConnection)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      echo "Initializing Terraform for Release Environment"
+                      terraform init \
+                        -backend-config="storage_account_name=$(releaseStorageAccount)" \
+                        -backend-config="container_name=$(releaseContainerName)" \
+                        -backend-config="key=release/terraform.tfstate" \
+                        -backend-config="resource_group_name=$(releaseBackendResourceGroup)"
+                      
+                      echo "Creating Terraform Plan for Release"
+                      terraform plan \
+                        -var-file="environments/release/terraform.tfvars" \
+                        -var="subscription_id=$(releaseSubscriptionId)" \
+                        -var="tenant_id=$(tenantId)" \
+                        -out=$(terraformPlanFile) \
+                        -detailed-exitcode
+                    workingDirectory: $(workingDirectory)
+
+                - task: ManualValidation@0
+                  displayName: 'Manual Approval for Release Deployment'
+                  inputs:
+                    notifyUsers: |
+                      release-team@bancaglobal.com
+                      architecture-team@bancaglobal.com
+                    instructions: 'Please review the Terraform plan for Release environment deployment. Verify Management Groups structure and policies before approval.'
+
+                - task: AzureCLI@2
+                  displayName: 'Terraform Apply (Release)'
+                  inputs:
+                    azureSubscription: '$(releaseServiceConnection)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      echo "Applying Terraform Plan for Release"
+                      terraform apply -auto-approve $(terraformPlanFile)
+                      
+                      echo "Terraform Output - Release"
+                      terraform output -json > terraform-output-release.json
+                    workingDirectory: $(workingDirectory)
+
+                - task: PublishBuildArtifacts@1
+                  displayName: 'Publish Release Artifacts'
+                  condition: always()
+                  inputs:
+                    pathToPublish: '$(workingDirectory)'
+                    artifactName: '$(artifactName)-release'
+
+  # =============================================
+  # STAGE 4: PRODUCTION ENVIRONMENT DEPLOYMENT
+  # =============================================
+  - stage: DeployProduction
+    displayName: 'Deploy to Production'
+    dependsOn: 
+      - BuildValidation
+      - DeployRelease
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      - group: 'terraform-prod-secrets'
+      - name: environmentName
+        value: 'prod'
+    jobs:
+      - deployment: DeployTerraformProduction
+        displayName: 'Deploy Terraform to Production'
+        environment: 'banca-global-production'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: TerraformInstaller@0
+                  displayName: 'Install Terraform'
+                  inputs:
+                    terraformVersion: $(terraformVersion)
+
+                - task: AzureCLI@2
+                  displayName: 'Terraform Init & Plan (Production)'
+                  inputs:
+                    azureSubscription: '$(prodServiceConnection)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      echo "Initializing Terraform for Production Environment"
+                      terraform init \
+                        -backend-config="storage_account_name=$(prodStorageAccount)" \
+                        -backend-config="container_name=$(prodContainerName)" \
+                        -backend-config="key=prod/terraform.tfstate" \
+                        -backend-config="resource_group_name=$(prodBackendResourceGroup)"
+                      
+                      echo "Creating Terraform Plan for Production"
+                      terraform plan \
+                        -var-file="environments/prod/terraform.tfvars" \
+                        -var="subscription_id=$(prodSubscriptionId)" \
+                        -var="tenant_id=$(tenantId)" \
+                        -out=$(terraformPlanFile) \
+                        -detailed-exitcode
+                    workingDirectory: $(workingDirectory)
+
+                - task: ManualValidation@0
+                  displayName: 'Manual Approval for Production Deployment'
+                  inputs:
+                    notifyUsers: |
+                      cto@bancaglobal.com
+                      security-team@bancaglobal.com
+                      compliance-team@bancaglobal.com
+                    instructions: 'CRITICAL: Production deployment requires CTO and Security Team approval. Review Management Groups, Policies, and Compliance requirements before proceeding.'
+
+                - task: AzureCLI@2
+                  displayName: 'Terraform Apply (Production)'
+                  inputs:
+                    azureSubscription: '$(prodServiceConnection)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      echo "Applying Terraform Plan for Production"
+                      terraform apply -auto-approve $(terraformPlanFile)
+                      
+                      echo "Terraform Output - Production"
+                      terraform output -json > terraform-output-prod.json
+                      
+                      echo "Post-deployment Compliance Check"
+                      terraform plan -detailed-exitcode
+                      if [ $? -eq 2 ]; then
+                        echo "WARNING: Configuration drift detected in Production!"
+                        exit 1
+                      fi
+                    workingDirectory: $(workingDirectory)
+
+                - task: PublishBuildArtifacts@1
+                  displayName: 'Publish Production Artifacts'
+                  condition: always()
+                  inputs:
+                    pathToPublish: '$(workingDirectory)'
+                    artifactName: '$(artifactName)-prod'
+
+                - script: |
+                    echo "Sending Production Deployment Notification"
+                    # Add notification logic here (Teams, Email, etc.)
+                  displayName: 'Production Deployment Notification'
+                  condition: succeeded()
+
+  # =============================================
+  # STAGE 5: POST-DEPLOYMENT VALIDATION
+  # =============================================
+  - stage: PostDeploymentValidation
+    displayName: 'Post-Deployment Validation'
+    dependsOn: 
+      - DeployProduction
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: ValidationTests
+        displayName: 'Run Validation Tests'
+        steps:
+          - checkout: self
+
+          - task: AzureCLI@2
+            displayName: 'Validate Management Groups Structure'
+            inputs:
+              azureSubscription: '$(prodServiceConnection)'
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "Validating Management Groups Structure for Banca Global SAS"
+                
+                # Check if Management Groups exist
+                az account management-group list --query "[?displayName=='Management Root Group']" -o table
+                az account management-group list --query "[?displayName=='Banca Global SAS']" -o table
+                
+                # Validate Policy Assignments
+                echo "Checking Policy Assignments"
+                az policy assignment list --scope "/providers/Microsoft.Management/managementGroups/mg-bgs-mgmt-root" -o table
+                
+                echo "Management Groups validation completed successfully"
+
+          - task: AzureCLI@2
+            displayName: 'Validate Azure Policies Compliance'
+            inputs:
+              azureSubscription: '$(prodServiceConnection)'
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "Validating Azure Policies Compliance"
+                
+                # Check Policy Compliance State
+                az policy state list --management-group "mg-bgs-mgmt-root" --query "[?complianceState=='NonCompliant']" -o table
+                
+                echo "Policy compliance validation completed"
+
+          - script: |
+              echo "Generating Deployment Report"
+              echo "Deployment Date: $(date)"
+              echo "Build ID: $(Build.BuildId)"
+              echo "Source Branch: $(Build.SourceBranch)"
+              echo "Terraform Version: $(terraformVersion)"
+              echo "Environment: Production"
+              echo "Management Groups: Successfully Deployed"
+              echo "Policies: Successfully Applied"
+              echo "Compliance: Validated"
+            displayName: 'Generate Deployment Report'

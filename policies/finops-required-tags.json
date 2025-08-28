@@ -1,0 +1,61 @@
+{
+  "properties": {
+    "displayName": "PRAGMA - Require FinOps Tags for Cost Management",
+    "policyType": "Custom",
+    "mode": "Indexed",
+    "description": "Esta política requiere tags específicos para gestión financiera y optimización de costos (FinOps). Los tags obligatorios incluyen CostCenter, BusinessUnit, Environment, Owner y Project.",
+    "metadata": {
+      "category": "PRAGMA Governance",
+      "version": "1.0.0",
+      "compliance": "FinOps"
+    },
+    "parameters": {
+      "requiredTags": {
+        "type": "Array",
+        "metadata": {
+          "displayName": "Tags Obligatorios para FinOps",
+          "description": "Lista de tags obligatorios para tracking de costos y governance financiera"
+        },
+        "defaultValue": ["CostCenter", "BusinessUnit", "Environment", "Owner", "Project"]
+      },
+      "effect": {
+        "type": "String",
+        "metadata": {
+          "displayName": "Efecto de la Política",
+          "description": "Tipo de efecto a aplicar cuando se evalúa la política"
+        },
+        "defaultValue": "Deny",
+        "allowedValues": ["Audit", "Deny", "Disabled"]
+      }
+    },
+    "policyRule": {
+      "if": {
+        "anyOf": [
+          {
+            "field": "tags['CostCenter']",
+            "exists": "false"
+          },
+          {
+            "field": "tags['BusinessUnit']",
+            "exists": "false"
+          },
+          {
+            "field": "tags['Environment']",
+            "exists": "false"
+          },
+          {
+            "field": "tags['Owner']",
+            "exists": "false"
+          },
+          {
+            "field": "tags['Project']",
+            "exists": "false"
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]"
+      }
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "properties": {
+    "displayName": "PRAGMA - Enforce CAF Naming Convention for Resource Groups",
+    "policyType": "Custom",
+    "mode": "All",
+    "description": "Esta política enforza las convenciones de nomenclatura de Cloud Adoption Framework para Resource Groups. Los nombres deben seguir el patrón: {prefix}-rg-{workload}-{environment}",
+    "metadata": {
+      "category": "PRAGMA Governance",
+      "version": "1.0.0",
+      "compliance": "CAF"
+    },
+    "parameters": {
+      "organizationPrefix": {
+        "type": "String",
+        "metadata": {
+          "displayName": "Prefijo de la Organización",
+          "description": "Prefijo único de la organización para nomenclatura"
+        },
+        "defaultValue": "pragma"
+      },
+      "allowedEnvironments": {
+        "type": "Array",
+        "metadata": {
+          "displayName": "Ambientes Permitidos",
+          "description": "Lista de ambientes válidos para nomenclatura"
+        },
+        "defaultValue": ["dev", "test", "uat", "prod"],
+        "allowedValues": ["dev", "test", "uat", "staging", "prod"]
+      },
+      "effect": {
+        "type": "String",
+        "metadata": {
+          "displayName": "Efecto de la Política",
+          "description": "Habilitar o deshabilitar la ejecución de la política"
+        },
+        "defaultValue": "Deny",
+        "allowedValues": ["Audit", "Deny", "Disabled"]
+      }
+    },
+    "policyRule": {
+      "if": {
+        "allOf": [
+          {
+            "field": "type",
+            "equals": "Microsoft.Resources/resourceGroups"
+          },
+          {
+            "not": {
+              "field": "name",
+              "like": "[concat(parameters('organizationPrefix'), '-rg-*')]"
+            }
+          }
+        ]
+      },
+      "then": {
+        "effect": "[parameters('effect')]",
+        "details": {
+          "evaluationDelay": "AfterProvisioning"
+        }
+      }
+    }
+  }
+}

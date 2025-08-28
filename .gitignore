@@ -1,0 +1,191 @@
+# ===============================================
+# GITIGNORE PARA TERRAFORM Y AZURE
+# ===============================================
+
+# Terraform files
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.*
+.terraform/
+.terraform.lock.hcl
+*.tfvars.backup
+.terraformrc
+terraform.rc
+
+# Crash log files
+crash.log
+crash.*.log
+
+# Exclude all .tfvars files, which are likely to contain sensitive data
+*.tfvars
+*.tfvars.json
+
+# Override the above for example files
+!*example*.tfvars
+!terraform.tfvars.example
+
+# Ignore override files as they are usually used to override resources locally
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Include override files you do wish to add to version control using negated pattern
+# !example_override.tf
+
+# Include tfplan files to ignore the plan output of command: terraform plan -out=tfplan
+# example: *tfplan*
+
+# Azure specific
+.azure/
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Windows
+Desktop.ini
+$RECYCLE.BIN/
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# IntelliJ
+.idea/
+*.iml
+*.iws
+
+# Vim
+*.swp
+*.swo
+*~
+
+# Local environment variables
+.env
+.env.local
+.env.*.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# nyc test coverage
+.nyc_output
+
+# node_modules
+node_modules/
+
+# Temporary files
+tmp/
+temp/
+
+# Azure CLI
+.azure/
+
+# Kubernetes
+*.kubeconfig
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# Generated documentation
+*.html
+*.pdf
+
+# Local configuration files that shouldn't be shared
+terraform.tfvars
+secrets.tfvars
+local.tfvars
+
+# Test outputs
+test-results/
+coverage/
+
+# Azure DevOps
+.vscode/
+
+# JetBrains IDEs
+.idea/
+*.iml
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Certificate files (should never be committed)
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Azure Key Vault references (if any local copies)
+keyvault/
+certificates/
+
+# Terraform provider cache
+.terraform.d/
+
+# Local state backup files
+terraform.tfstate.d/
+
+# Editor directories and files
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Mac
+.DS_Store
+
+# Azure functions
+local.settings.json
+bin/
+obj/
+
+# Terraform wrapper scripts (if any)
+terraform-wrapper.sh
+
+# Local documentation builds
+site/
+
+# Terraform documentation
+.terraform-docs.yml.bak
